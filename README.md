@@ -30,7 +30,7 @@ Native Medusa fields remain authoritative for dimensions, weight, customs inform
 Validated against Medusa **2.22.2**, UI **4.2.9**, Vite **7.3.7**, Node **24** and npm **11.19.0**. Node 22.22 or newer is required. The peer range permits compatible Medusa v2 versions; the pinned baseline is the tested one.
 
 ```sh
-npm install @abhi1693/medusa-product-attributes@0.0.1
+npm install @abhi1693/medusa-product-attributes@0.0.3
 ```
 
 Register the plugin once in your application’s `medusa-config.ts`:
