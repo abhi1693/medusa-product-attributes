@@ -76,6 +76,37 @@ test("paginates and searches active templates with bound SQL parameters", async 
   expect(h.execute.mock.calls[2][0]).not.toContain("archived = false")
   expect(h.execute.mock.calls[2][1]).toEqual(["%switch'%", "%switch'%", 20, 10])
 })
+test("reads all pinned definitions with bound parameters and fails if any revision is missing", async () => {
+  const groups = [
+    { template_id: "pat_switch", template_version: 3 },
+    { template_id: "pat_host", template_version: 1 },
+  ]
+  const h = harness(
+    {},
+    [
+      { ...revision, definition },
+      { ...revision, id: "pat_host", version: 1, definition },
+    ],
+    []
+  )
+  expect(await h.service.pinnedRevisions([], h.context)).toEqual([])
+  expect(h.execute).not.toHaveBeenCalled()
+  expect(
+    (await h.service.pinnedRevisions(groups, h.context)).map((r) => [
+      r.id,
+      r.version,
+    ])
+  ).toEqual([
+    ["pat_switch", 3],
+    ["pat_host", 1],
+  ])
+  expect(h.execute).toHaveBeenCalledTimes(1)
+  expect(h.execute.mock.calls[0][1]).toEqual([JSON.stringify(groups)])
+  await expect(
+    h.service.pinnedRevisions(groups, { manager: h.manager } as any)
+  ).rejects.toMatchObject({ type: MedusaError.Types.NOT_FOUND })
+})
+
 test("reads immutable versions and optional defaults, preserving historical reads after deletion", async () => {
   const h = harness(
     {},

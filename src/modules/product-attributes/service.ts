@@ -15,6 +15,7 @@ import {
   defineTemplates,
 } from "../../config"
 import type {
+  GroupAssignment,
   ProductAttributesOptions,
   AttributeValues,
   OwnedSpecification,
@@ -39,6 +40,21 @@ export const conflict = (): never => {
 }
 const invalid = (message: string): never => {
   throw new MedusaError(MedusaError.Types.INVALID_DATA, message)
+}
+
+type RevisionRow = TemplateSummary & { definition: TemplateDefinition }
+
+function templateRevision(record: RevisionRow): TemplateRevision {
+  return {
+    id: record.id,
+    key: record.key,
+    name: record.definition.name,
+    version: record.version,
+    archived: record.archived,
+    description: record.definition.description || "",
+    category_ids: record.definition.category_ids || [],
+    fields: record.definition.fields,
+  }
 }
 
 export default class ProductAttributesService extends MedusaService({
@@ -346,9 +362,7 @@ export default class ProductAttributesService extends MedusaService({
     @MedusaContext() context?: Context<EntityManager>
   ): Promise<TemplateRevision> {
     const manager = context!.transactionManager || context!.manager!
-    const [record] = await manager.execute<
-      Array<TemplateSummary & { definition: TemplateDefinition }>
-    >(
+    const [record] = await manager.execute<RevisionRow[]>(
       "select t.id,t.key,t.archived,r.version,r.definition from product_attribute_template t join product_attribute_revision r on r.template_id=t.id and r.version=coalesce(?,t.version) where t.id=? and (t.deleted_at is null or ? is not null)",
       [version ?? null, id, version ?? null]
     )
@@ -357,16 +371,38 @@ export default class ProductAttributesService extends MedusaService({
         MedusaError.Types.NOT_FOUND,
         "Template revision not found"
       )
-    return {
-      id: record.id,
-      key: record.key,
-      name: record.definition.name,
-      version: record.version,
-      archived: record.archived,
-      description: record.definition.description || "",
-      category_ids: record.definition.category_ids || [],
-      fields: record.definition.fields,
-    }
+    return templateRevision(record)
+  }
+
+  @InjectManager()
+  async pinnedRevisions(
+    groups: GroupAssignment[],
+    @MedusaContext() context?: Context<EntityManager>
+  ): Promise<TemplateRevision[]> {
+    if (!groups.length) return []
+    const manager = context!.transactionManager || context!.manager!
+    const rows = await manager.execute<RevisionRow[]>(
+      `select t.id,t.key,t.archived,r.version,r.definition
+       from jsonb_array_elements(?::jsonb) with ordinality as pin(value,position)
+       join product_attribute_template t on t.id=(pin.value->>'template_id')
+       join product_attribute_revision r on r.template_id=t.id
+         and r.version=(pin.value->>'template_version')::integer
+       order by pin.position`,
+      [
+        JSON.stringify(
+          groups.map(({ template_id, template_version }) => ({
+            template_id,
+            template_version,
+          }))
+        ),
+      ]
+    )
+    if (rows.length !== groups.length)
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        "Template revision not found"
+      )
+    return rows.map(templateRevision)
   }
 
   @InjectManager()
