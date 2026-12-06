@@ -81,3 +81,7 @@ native rollback isolation and delete/restore lifecycle. A real consuming Admin
 save/reload and storefront read verified selection/order; public specification
 values were unchanged from their pre-save snapshot. Browser verification used
 the assistant in-app browser. No package release is included.
+
+### Pinned specification reads on PostgreSQL 17
+
+A product can reference several immutable template versions. The read workflow loads them in assignment order with one bound JSON parameter and PostgreSQL `WITH ORDINALITY`. The join matches both template ID and version, permits explicitly pinned historical definitions, and fails the read if a definition is missing. Field selection and the native product and channel checks still run on each request. The query reads only this module’s tables. [PostgreSQL table functions](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-TABLEFUNCTIONS)

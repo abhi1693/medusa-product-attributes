@@ -1,6 +1,10 @@
 import { vi } from "vitest"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import type { OwnedSpecification, TemplateRevision } from "../../src/types"
+import type {
+  GroupAssignment,
+  OwnedSpecification,
+  TemplateRevision,
+} from "../../src/types"
 export const template: TemplateRevision = {
   id: "pat_test",
   key: "network",
@@ -78,10 +82,15 @@ export function harness(assigned = true) {
     revision_id: "psrev_2",
     linked: true,
   }
+  const revision = vi.fn().mockResolvedValue(template)
   const service = {
     configuration: { metadata_key: "product_attributes" },
     specification: vi.fn().mockResolvedValue(specification),
-    revision: vi.fn().mockResolvedValue(template),
+    revision,
+    pinnedRevisions: (groups: GroupAssignment[]) =>
+      Promise.all(
+        groups.map((g) => revision(g.template_id, g.template_version))
+      ),
     page: vi.fn().mockResolvedValue({ templates: [template] }),
     writeSpecification: vi.fn().mockResolvedValue({
       before: specification,
