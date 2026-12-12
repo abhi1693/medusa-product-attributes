@@ -30,7 +30,7 @@ jobs:
           'npm run format:check && npm run typecheck && npm run ci:test && npm run ci:build'
       - name: Load shared archive verifier
         id: release-tools
-        uses: abhi1693/actions/.github/actions/npm-release@02c926a5d737bb3abca05788c5cea8a2b0b8767b # v1.1.1
+        uses: abhi1693/actions/.github/actions/npm-release@4f96f7f9f779f7d407e50c49e83bfd8a993487a5 # v1.2.0
       - name: Verify actual release archive
         env:
           TOOLS: ${{ steps.release-tools.outputs.path }}
