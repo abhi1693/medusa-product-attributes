@@ -345,9 +345,23 @@ export default class ProductAttributesService extends MedusaService({
     const where = `deleted_at is null${query.include_archived ? "" : " and archived = false"}${query.q ? " and (name ilike ? or key ilike ?)" : ""}`
     const params = query.q ? [`%${query.q}%`, `%${query.q}%`] : []
     const templates = await manager.execute<TemplateSummary[]>(
-      `select id,key,name,version,archived,(select definition->'category_ids' from product_attribute_revision r where r.template_id=product_attribute_template.id and r.version=product_attribute_template.version) as category_ids from product_attribute_template where ${where} order by name,id offset ? limit ?`,
+      `select t.*,r.definition->'category_ids' as category_ids
+       from (
+         select id,key,name,version,archived from product_attribute_template
+         where ${where} order by name,id offset ? limit ?
+       ) t
+       left join product_attribute_revision r
+         on r.template_id=t.id and r.version=t.version
+       order by t.name,t.id`,
       [...params, offset, limit]
     )
+    // Historical revisions remain readable. Only live pairs are unique in
+    // the database, so reject ambiguous matches as the scalar lookup did.
+    if (new Set(templates.map(({ id }) => id)).size !== templates.length)
+      throw new MedusaError(
+        MedusaError.Types.CONFLICT,
+        "Multiple revisions match the current template version"
+      )
     const [count] = await manager.execute<Array<{ count: string }>>(
       `select count(*) from product_attribute_template where ${where}`,
       params
