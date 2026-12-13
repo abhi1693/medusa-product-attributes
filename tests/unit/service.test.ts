@@ -65,6 +65,9 @@ test("paginates and searches active templates with bound SQL parameters", async 
     limit: 25,
   })
   expect(h.execute.mock.calls[0][0]).toContain("archived = false")
+  expect(h.execute.mock.calls[0][0]).toContain(
+    "left join product_attribute_revision"
+  )
   expect(h.execute.mock.calls[0][1]).toEqual([0, 25])
   expect(
     await h.service.page(
@@ -75,6 +78,12 @@ test("paginates and searches active templates with bound SQL parameters", async 
   expect(h.execute.mock.calls[2][0]).not.toContain("switch'")
   expect(h.execute.mock.calls[2][0]).not.toContain("archived = false")
   expect(h.execute.mock.calls[2][1]).toEqual(["%switch'%", "%switch'%", 20, 10])
+})
+test("rejects ambiguous historical matches without returning duplicate templates", async () => {
+  const h = harness({}, [revision, revision])
+  await expect(h.service.page({ limit: 1 }, h.context)).rejects.toMatchObject({
+    type: MedusaError.Types.CONFLICT,
+  })
 })
 test("reads all pinned definitions with bound parameters and fails if any revision is missing", async () => {
   const groups = [

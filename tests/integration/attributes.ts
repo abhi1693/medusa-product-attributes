@@ -844,11 +844,12 @@ export default async function integration({ container }: ExecArgs) {
   const definitions = Object.freeze([definitionSeed])
   assert.equal((await service.seedDefinitions(definitions)).created, 1)
   const seeded = (await service.page({ q: definitionSeed.key })).templates[0]
+  assert.deepEqual(seeded.category_ids, [category.id])
   assert.deepEqual((await service.revision(seeded.id)).category_ids, [
     category.id,
   ])
   const revised = await service.save(
-    { ...definitionSeed, name: "Staff revised definition" },
+    { ...definitionSeed, name: "Staff revised definition", category_ids: [] },
     "user_integration",
     seeded.id,
     1
@@ -856,7 +857,27 @@ export default async function integration({ container }: ExecArgs) {
   assert.equal((await service.seedDefinitions(definitions)).created, 0)
   assert.equal((await service.revision(seeded.id)).name, revised.name)
   assert.equal((await service.revision(seeded.id, 1)).name, definitionSeed.name)
+  assert.deepEqual(
+    (await service.page({ q: definitionSeed.key })).templates[0].category_ids,
+    []
+  )
+  const pins = await service.pinnedRevisions([
+    { template_id: seeded.id, template_version: 2 },
+    { template_id: seeded.id, template_version: 1 },
+  ])
+  assert.deepEqual(
+    pins.map((pin) => pin.category_ids),
+    [[], [category.id]]
+  )
   await service.archive(seeded.id, 2)
+  assert.equal((await service.page({ q: definitionSeed.key })).count, 0)
+  const archived = await service.page({
+    q: definitionSeed.key,
+    include_archived: true,
+  })
+  assert.equal(archived.count, 1)
+  assert.equal(archived.templates[0].archived, true)
+  assert.deepEqual(archived.templates[0].category_ids, [])
   assert.equal((await service.seedDefinitions(definitions)).created, 0)
   assert.equal((await service.revision(seeded.id)).archived, true)
   await service.remove(seeded.id, 2)
@@ -866,6 +887,18 @@ export default async function integration({ container }: ExecArgs) {
       .templates.length,
     0
   )
+  // A missing revision must not remove the row or change page boundaries.
+  const key = `missing_${suffix}`
+  const empty = await service.createProductAttributeTemplates([
+    { key: key + "_a", name: key },
+    { key: key + "_b", name: key },
+  ])
+  const second = await service.page({ q: key, offset: 1, limit: 1 })
+  assert.equal(second.count, 2)
+  assert.equal(second.templates.length, 1)
+  assert.equal(second.templates[0].id, empty.map((t) => t.id).sort()[1])
+  assert.equal(second.templates[0].category_ids, null)
+  await service.deleteProductAttributeTemplates(empty.map((t) => t.id))
   await verifyAtomicInitialization(container, suffix)
   console.info(
     "Owned specifications integration passed: transactions/CAS, native links, immutable revisions, native rollback isolation, metadata independence and delete/restore"

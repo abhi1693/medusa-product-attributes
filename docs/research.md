@@ -85,3 +85,9 @@ the assistant in-app browser. No package release is included.
 ### Pinned specification reads on PostgreSQL 17
 
 A product can reference several immutable template versions. The read workflow loads them in assignment order with one bound JSON parameter and PostgreSQL `WITH ORDINALITY`. The join matches both template ID and version, permits explicitly pinned historical definitions, and fails the read if a definition is missing. Field selection and the native product and channel checks still run on each request. The query reads only this module’s tables. [PostgreSQL table functions](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-TABLEFUNCTIONS)
+
+### Template listing on PostgreSQL 17, December 13, 2026
+
+Verified with the Medusa 2.22.2 plugin host. `ProductAttributesService.page` uses the existing [injected manager](https://docs.medusajs.com/learn/fundamentals/modules/db-operations) and queries only the [owning module](https://docs.medusajs.com/learn/fundamentals/modules/isolation). Pagination selects template IDs in name and ID order before a [left join](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-JOIN) on ID and current version. The outer order preserves ties. A missing revision keeps the template with null categories. The count is independent of revision cardinality.
+
+The generated revision index is unique only for undeleted rows. The previous scalar projection included historical rows, so the join preserves that visibility and rejects duplicate matches. Unit checks cover the conflict and bound search values. The disposable PostgreSQL integration checks missing revisions, paging, version-specific categories, archival and removal.
