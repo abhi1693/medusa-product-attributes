@@ -15,6 +15,7 @@ import {
   defineTemplates,
 } from "../../config"
 import type {
+  GroupAssignment,
   ProductAttributesOptions,
   AttributeValues,
   OwnedSpecification,
@@ -39,6 +40,21 @@ export const conflict = (): never => {
 }
 const invalid = (message: string): never => {
   throw new MedusaError(MedusaError.Types.INVALID_DATA, message)
+}
+
+type RevisionRow = TemplateSummary & { definition: TemplateDefinition }
+
+function templateRevision(record: RevisionRow): TemplateRevision {
+  return {
+    id: record.id,
+    key: record.key,
+    name: record.definition.name,
+    version: record.version,
+    archived: record.archived,
+    description: record.definition.description || "",
+    category_ids: record.definition.category_ids || [],
+    fields: record.definition.fields,
+  }
 }
 
 export default class ProductAttributesService extends MedusaService({
@@ -329,9 +345,23 @@ export default class ProductAttributesService extends MedusaService({
     const where = `deleted_at is null${query.include_archived ? "" : " and archived = false"}${query.q ? " and (name ilike ? or key ilike ?)" : ""}`
     const params = query.q ? [`%${query.q}%`, `%${query.q}%`] : []
     const templates = await manager.execute<TemplateSummary[]>(
-      `select id,key,name,version,archived,(select definition->'category_ids' from product_attribute_revision r where r.template_id=product_attribute_template.id and r.version=product_attribute_template.version) as category_ids from product_attribute_template where ${where} order by name,id offset ? limit ?`,
+      `select t.*,r.definition->'category_ids' as category_ids
+       from (
+         select id,key,name,version,archived from product_attribute_template
+         where ${where} order by name,id offset ? limit ?
+       ) t
+       left join product_attribute_revision r
+         on r.template_id=t.id and r.version=t.version
+       order by t.name,t.id`,
       [...params, offset, limit]
     )
+    // Historical revisions remain readable. Only live pairs are unique in
+    // the database, so reject ambiguous matches as the scalar lookup did.
+    if (new Set(templates.map(({ id }) => id)).size !== templates.length)
+      throw new MedusaError(
+        MedusaError.Types.CONFLICT,
+        "Multiple revisions match the current template version"
+      )
     const [count] = await manager.execute<Array<{ count: string }>>(
       `select count(*) from product_attribute_template where ${where}`,
       params
@@ -346,9 +376,7 @@ export default class ProductAttributesService extends MedusaService({
     @MedusaContext() context?: Context<EntityManager>
   ): Promise<TemplateRevision> {
     const manager = context!.transactionManager || context!.manager!
-    const [record] = await manager.execute<
-      Array<TemplateSummary & { definition: TemplateDefinition }>
-    >(
+    const [record] = await manager.execute<RevisionRow[]>(
       "select t.id,t.key,t.archived,r.version,r.definition from product_attribute_template t join product_attribute_revision r on r.template_id=t.id and r.version=coalesce(?,t.version) where t.id=? and (t.deleted_at is null or ? is not null)",
       [version ?? null, id, version ?? null]
     )
@@ -357,16 +385,38 @@ export default class ProductAttributesService extends MedusaService({
         MedusaError.Types.NOT_FOUND,
         "Template revision not found"
       )
-    return {
-      id: record.id,
-      key: record.key,
-      name: record.definition.name,
-      version: record.version,
-      archived: record.archived,
-      description: record.definition.description || "",
-      category_ids: record.definition.category_ids || [],
-      fields: record.definition.fields,
-    }
+    return templateRevision(record)
+  }
+
+  @InjectManager()
+  async pinnedRevisions(
+    groups: GroupAssignment[],
+    @MedusaContext() context?: Context<EntityManager>
+  ): Promise<TemplateRevision[]> {
+    if (!groups.length) return []
+    const manager = context!.transactionManager || context!.manager!
+    const rows = await manager.execute<RevisionRow[]>(
+      `select t.id,t.key,t.archived,r.version,r.definition
+       from jsonb_array_elements(?::jsonb) with ordinality as pin(value,position)
+       join product_attribute_template t on t.id=(pin.value->>'template_id')
+       join product_attribute_revision r on r.template_id=t.id
+         and r.version=(pin.value->>'template_version')::integer
+       order by pin.position`,
+      [
+        JSON.stringify(
+          groups.map(({ template_id, template_version }) => ({
+            template_id,
+            template_version,
+          }))
+        ),
+      ]
+    )
+    if (rows.length !== groups.length)
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        "Template revision not found"
+      )
+    return rows.map(templateRevision)
   }
 
   @InjectManager()

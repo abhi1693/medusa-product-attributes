@@ -25,12 +25,10 @@ export async function productState(
   const service =
     container.resolve<ProductAttributesService>(PRODUCT_ATTRIBUTES)
   const specification = await service.specification(productId)
-  const groups = await Promise.all(
-    (specification?.groups || []).map((group) =>
-      service
-        .revision(group.template_id, group.template_version)
-        .then((template) => applicableTemplate(template, group))
-    )
+  const assignments = specification?.groups || []
+  const revisions = await service.pinnedRevisions(assignments)
+  const groups = revisions.map((template, index) =>
+    applicableTemplate(template, assignments[index])
   )
   return {
     product,
