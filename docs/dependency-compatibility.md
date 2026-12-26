@@ -1,6 +1,6 @@
 # Dependency compatibility
 
-The development and host builds use Medusa 2.25.4, Medusa UI 4.3.11, React 19.3.1, Vite 8.4.6 and TypeScript 7. The host must resolve a single React and React DOM instance so the extension uses the Dashboard's hooks context. [Medusa 2.23.0 migration notes](https://github.com/medusajs/medusa/releases/tag/v2.23.0) · [Medusa 2.25.4 release notes](https://github.com/medusajs/medusa/releases/tag/v2.25.4)
+The development and host builds use Medusa 2.25.5, Medusa UI 4.3.12, React 19.3.1, Vite 8.4.6 and TypeScript 7. The host must resolve a single React and React DOM instance so the extension uses the Dashboard's hooks context. [Medusa 2.23.0 migration notes](https://github.com/medusajs/medusa/releases/tag/v2.23.0) · [Medusa 2.25.5 release notes](https://github.com/medusajs/medusa/releases/tag/v2.25.5)
 
 Medusa 2.23.0 and later select GraphQL Code Generator 6 directly. The scoped Code Generator overrides for 2.22.2 can be removed when upgrading a host. Validate package exports and the native host's generated query types during the upgrade. [Medusa utils manifest](https://github.com/medusajs/medusa/blob/v2.23.0/packages/core/utils/package.json)
 
