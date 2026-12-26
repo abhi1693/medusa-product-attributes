@@ -30,7 +30,7 @@ Native Medusa fields remain authoritative for dimensions, weight, customs inform
 The development build targets Medusa **2.25.4**, UI **4.3.11**, Vite **8.4.6**, Node **24** and npm **11.19.0**. Node 22.22 or newer is required. The peer range permits compatible Medusa v2 versions; the pinned baseline is the tested one.
 
 ```sh
-npm install @abhi1693/medusa-product-attributes@0.0.4
+npm install @abhi1693/medusa-product-attributes@0.1.0
 ```
 
 Register the plugin once in your application’s `medusa-config.ts`:
